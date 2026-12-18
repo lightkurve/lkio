@@ -171,3 +171,7 @@ src/*/_version.py
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# downloaded files
+testfiles
+mastDownload
