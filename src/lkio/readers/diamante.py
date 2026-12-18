@@ -4,33 +4,9 @@ from pathlib import Path
 
 import lkdata
 from astropy.io import fits
-
-# parent_dir_name = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath('lkdata'))))
-from .generic import read_generic
-
-_DIAMANTE_DATA_KEYS = [
-    "LC0_AP1",
-    "LC1_AP1",
-    "LC2_AP1",
-    "LC0_AP2",
-    "LC1_AP2",
-    "LC2_AP2",
-    "LC0_AP3",
-    "LC1_AP3",
-    "LC2_AP3",
-    "LC0_AP4",
-    "LC1_AP4",
-    "LC2_AP4",
-    "SKY",
-    "RA_AP1",
-    "DEC_AP1",
-    "RA_AP2",
-    "DEC_AP2",
-    "RA_AP3",
-    "DEC_AP3",
-    "RA_AP4",
-    "DEC_AP4",
-]
+#parent_dir_name = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath('lkdata'))))
+from ..generic.generic_fits import read_generic
+import warnings
 
 
 def read_diamante(
