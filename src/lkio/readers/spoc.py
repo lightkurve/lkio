@@ -7,9 +7,49 @@ import lkdata
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from .generic import get_hdul, read_generic
-from .utils import build_aperture, load_cosmicray_extension
+from ..generic import get_hdul, read_generic
+from ..utils import build_aperture, load_cosmicray_extension
 
+
+def check_origin(hdulist) -> bool:
+    # ? Maybe return reader directly?
+
+    # Is it an official data product?
+    # Use `creator` keyword to determine tpf or lc
+    creator = hdulist[0]["creator"].lower()
+    origin = hdulist[0]["origin"].lower()
+    # check if the file was a folded lightcurve, as saved by lightkurve.FoldedLightCurve().to_fits()
+    if 'folded' in creator:
+        # ? Is this right?
+        return True
+    # use `telescop` keyword to determine mission
+    if "TELESCOP" in hdulist[0]():
+        telescop = hdulist[0]["telescop"].lower()
+    else:
+        # Some old custom TESS data did not define the `TELESCOP` card
+        telescop = hdulist[0]["mission"].lower()
+    if telescop == "kepler":
+        # Kepler TPFs will contain "TargetPixelExporterPipelineModule"
+        if "targetpixel" in creator:
+            return False # use tpf-reader
+        # Kepler LCFs will contain "FluxExporter2PipelineModule"
+        elif (
+            "fluxexporter" in creator
+            or "lightcurve" in creator
+        ):
+            # ? Is this right?
+            return True
+    elif telescop == "tess":
+        # TESS TPFs will contain "TargetPixelExporterPipelineModule"
+        if "targetpixel" in creator:
+            return False # use TPF reader
+        # TESS LCFs will contain "LightCurveExporterPipelineModule"
+        elif "lightcurve" in creator:
+            return True
+        # Early versions of TESScut did not set a good CREATOR keyword
+        elif "stsci" in origin:
+            return True
+    return False
 
 def read_spoc(
     file: str | Path | fits.HDUList,

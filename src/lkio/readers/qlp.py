@@ -8,8 +8,16 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from .generic import get_hdul, read_generic
-from .utils import build_aperture
+from ..generic import get_hdul, read_generic
+from ..utils import build_aperture
+
+
+def check_origin(hdu: fits.HDUList) -> bool:
+    """Check if the given HDU is a QLP product.
+    """
+    if "mit/qlp" in hdu[0].get("origin", "").lower():
+        return True
+    return False
 
 
 def read_qlp(
