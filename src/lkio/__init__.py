@@ -1,7 +1,4 @@
-"""Copyright (c) 2026 Daniel Giles. All rights reserved.
-
-lkio: Takes you from fits to DataSets
-"""
+"""lkio: Takes you from fits to DataSets"""
 
 from __future__ import annotations
 

@@ -4,8 +4,8 @@ import importlib.metadata
 from typing import Any
 
 project = "lkio"
-copyright = "2026, Daniel Giles"
-author = "Daniel Giles"
+copyright = "2026, TESS Science Support Center"
+author = "TESS Science Support Center"
 version = release = importlib.metadata.version("lkio")
 
 extensions = [

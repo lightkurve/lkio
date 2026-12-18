@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 [project]
 name = "lkio"
 authors = [
-  { name = "Daniel Giles", email = "daniel.k.giles@nasa.gov" },
+  { name = "TESS Science Support Center", email = "tesshelp@bigbang.gsfc.nasa.gov" },
 ]
 description = "Takes you from fits to DataSets"
 readme = "README.md"
