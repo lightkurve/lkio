@@ -4,7 +4,7 @@ import pytest
 from astropy.io import fits
 
 import lkio
-from lkio.utils import detect_mission, get_time_scale
+from lkio.mission import detect_mission, get_time_scale
 
 TESTFILES = Path(__file__).parent.parent / "testfiles"
 TESS_LC = TESTFILES / "tess2020324010417-s0032-0000000685125879-0200-s_lc.fits"

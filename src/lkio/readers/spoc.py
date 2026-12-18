@@ -8,7 +8,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from ..generic import get_hdul, read_generic
-from ..utils import build_aperture, load_cosmicray_extension
+from ..mission import build_aperture, load_cosmicray_extension
 
 
 def check_origin(hdulist) -> bool:

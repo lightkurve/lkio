@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .utils import mission_time as _time  # noqa: F401  (registers the bkjd/btjd astropy Time formats)
+from .mission import mission_time as _time  # noqa: F401  (registers the bkjd/btjd astropy Time formats)
 from ._version import version as __version__
 from .readers.diamante import read_diamante
 from .generic.generic_fits import check_headers, read_generic, write_fits
 from .readers.qlp import read_qlp
-from .utils.mission_quality import KeplerQualityFlags, QualityFlags, TessQualityFlags
+from .mission.mission_quality import KeplerQualityFlags, QualityFlags, TessQualityFlags
 from .readers.spoc import read_spoc
 from .readers.tpf import read_tpf
 
