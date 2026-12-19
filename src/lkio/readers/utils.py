@@ -1,40 +1,56 @@
-from collections.abc import Callable
-from warnings import warn
+from __future__ import annotations
 
-from astropy.io import fits
+from typing import TYPE_CHECKING, Any, Protocol
+from warnings import warn
 
 from ..generic import read_generic
 from . import read_diamante, read_qlp, read_spoc, read_tpf
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from astropy.io import fits
+    from lkdata import DataSet
+
 READERS_DICT = {
-    'Unknown': read_generic,
-    'KeplerTargetPixelFile': read_tpf,
-    'TessTargetPixelFile': read_tpf,
-    'KeplerLightCurve': read_spoc,
-    'TessLightCurve': read_spoc,
-    'K2SFF': read_generic,
-    'EVEREST': read_generic,
-    'K2SC': read_generic,
-    'K2VARCAT': read_generic,
-    'QLP': read_qlp,
-    'GSFC-ELEANOR-LITE': read_generic,
-    'PATHOS': read_generic,
-    'TASOC': read_generic,
-    'KEPSEISMIC': read_generic,
-    'CDIPS': read_generic,
-    'TGLC': read_generic,
-    'TARS': read_generic,
-    'Folded': read_spoc,
-    'Diamante': read_diamante,
+    "Unknown": read_generic,
+    "KeplerTargetPixelFile": read_tpf,
+    "TessTargetPixelFile": read_tpf,
+    "KeplerLightCurve": read_spoc,
+    "TessLightCurve": read_spoc,
+    "K2SFF": read_generic,
+    "EVEREST": read_generic,
+    "K2SC": read_generic,
+    "K2VARCAT": read_generic,
+    "QLP": read_qlp,
+    "GSFC-ELEANOR-LITE": read_generic,
+    "PATHOS": read_generic,
+    "TASOC": read_generic,
+    "KEPSEISMIC": read_generic,
+    "CDIPS": read_generic,
+    "TGLC": read_generic,
+    "TARS": read_generic,
+    "Folded": read_spoc,
+    "Diamante": read_diamante,
 }
 
 
-def get_reader(filetype: str = "Unknown") -> Callable:
+class Reader(Protocol):
+    def __call__(
+        self,
+        file: str | Path | fits.HDUList,
+        **kwargs: Any,
+    ) -> list[dict[str, Any] | DataSet]: ...
+
+
+def get_reader(
+    filetype: str = "Unknown",
+) -> Reader:
     """Get the reader function for the given filetype
 
     Parameters
     ----------
-    filetype : str, defualt="Unknown"
+    filetype : str, default="Unknown"
         One of the keys in READERS_DICT.
 
     Returns
@@ -43,10 +59,14 @@ def get_reader(filetype: str = "Unknown") -> Callable:
         Defaults to read_generic if filetype is not recognized.
     """
     if filetype not in READERS_DICT:
-        warn(f"Filetype {filetype} not recognized. Defaulting to read_generic.")
-    return READERS_DICT.get(filetype, read_generic)
+        warn(
+            f"Filetype {filetype} not recognized. Defaulting to read_generic.",
+            stacklevel=2,
+        )
+    return READERS_DICT.get(filetype, read_generic)  # type: ignore[return-value]
 
-def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
+
+def check_hdul_source(hdulist: fits.HDUList, reader: Reader | None = None) -> str:
     """Returns Kepler and TESS file types given a FITS HDU List.
 
     This function will detect the file type by looking at both the TELESCOP and
@@ -85,8 +105,8 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
         A string describing the detected filetype. If the filetype is not
         recognized, `None` will be returned.
     """
-    
-    if(reader is None):
+
+    if reader is None:
         # TODO: Move checks to reader specific files
         # TODO: readers as classes to enforce method signatures?
         # copied over from lightkurve/io/detect/detect_filetype
@@ -97,7 +117,7 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
         # Use `creator` keyword to determine tpf or lc
         creator = hdulist[0]["creator"].lower()
         origin = hdulist[0]["origin"].lower()
-        if 'folded' in creator:
+        if "folded" in creator:
             # check if the file was a folded lightcurve,
             # as saved by lightkurve.FoldedLightCurve().to_fits()
             # TODO: Call reader once written
@@ -116,10 +136,7 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
             if "targetpixel" in creator:
                 return "KeplerTargetPixelFile"
             # Kepler LCFs will contain "FluxExporter2PipelineModule"
-            elif (
-                "fluxexporter" in creator
-                or "lightcurve" in creator
-            ):
+            if "fluxexporter" in creator or "lightcurve" in creator:
                 # TODO: Call reader once written
                 # return read_keplerlc
                 return "KeplerLightCurve"
@@ -127,18 +144,16 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
             if "lightcurve" in creator:
                 # TESS LCFs will contain "LightCurveExporterPipelineModule"
                 return "TessLightCurve"
-            elif "targetpixel" in creator or "stsci" in origin:
+            if "targetpixel" in creator or "stsci" in origin:
                 # TESS TPFs will contain "TargetPixelExporterPipelineModule"
                 # Early versions of TESScut did not set a good CREATOR keyword
                 return "TessTargetPixelFile"
-
 
         # The 'origin' fits header value gives institution responsible for creating the file
         # Is it a MIT/QLP TESS FFI Quicklook Pipeline light curve?
         # cf. http://archive.stsci.edu/hlsp/qlp
         if "mit/qlp" in origin:
             return "QLP"
-
 
         if "diamante" in origin:
             return "Diamante"
@@ -153,7 +168,7 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
         if (
             hdulist[0].get("LITE") is not None
             and hdulist[0].get("PCORIGIN") is not None
-        ):  
+        ):
             # TODO: Call reader once written
             # return read_eleanor
             return "GSFC-ELEANOR-LITE"
@@ -194,11 +209,10 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
         # Is it a K2VARCAT file?
         # There are no self-identifying keywords in the header, so go by filename.
         fname = hdulist.filename() if callable(hdulist.filename) else hdulist.filename
-        if fname is not None:
-            if "hlsp_k2varcat" in fname:
-                # TODO: Call reader once written
-                # return read_k2varcat
-                return "K2VARCAT"
+        if fname is not None and "hlsp_k2varcat" in fname:
+            # TODO: Call reader once written
+            # return read_k2varcat
+            return "K2VARCAT"
 
         # Is it a K2SC file?
         if "k2sc" in hdulist[0].get("creator", "").lower():
@@ -217,7 +231,7 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
                 # TODO: Call reader once written
                 # return read_k2sff
                 return "K2SFF"
-        except Exception:
+        except Exception:  # noqa: S110, BLE001
             pass
 
         # Is it an EVEREST file?
@@ -226,7 +240,7 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
                 # TODO: Call reader once written
                 # return read_everest
                 return "EVEREST"
-        except Exception:
+        except Exception:  # noqa: S110, BLE001
             pass
 
         # Is it a KEPSEISMIC file?
@@ -241,5 +255,4 @@ def check_hdul_source(hdulist: fits.HDUList, reader=None) -> str:
             # return read_tglc
             return "TGLC"
 
-        
     return "Unknown"

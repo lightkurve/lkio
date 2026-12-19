@@ -12,7 +12,7 @@ import numpy as np
 import numpy.typing as npt
 from astropy.io import fits
 
-from .utils import detect_mission, get_time_scale
+from ..mission import detect_mission, get_time_scale
 
 log = logging.getLogger(__name__)
 
@@ -122,32 +122,31 @@ def _match_error_key(key: str, error_keys: Iterable[str]) -> str | None:
 
 def read_image_hdu(hdu: fits.ImageHDU, **meta: Any) -> lkdata.DataSet:
     # Image data
-    
+
     if hdu.data is None:
-        #dcube = lkdata.DataCube()
-        raise AttributeError("Given HDU has no data.")
-    else:
-        col_data = np.array(hdu.data.astype(hdu.data.dtype.newbyteorder('=')))
-        dcube = lkdata.DataCube(
-            [col_data],
-            nrow=col_data.shape[0],
-            ncol=col_data.shape[1],
-        )
-        dset = lkdata.DataSet(dcube, meta=meta)
-    return dset
+        # dcube = lkdata.DataCube()
+        msg = "Given HDU has no data."
+        raise AttributeError(msg)
+    col_data = np.array(hdu.data.astype(hdu.data.dtype.newbyteorder("=")))
+    dcube = lkdata.DataCube(
+        [col_data],
+        nrow=col_data.shape[0],
+        ncol=col_data.shape[1],
+    )
+    return lkdata.DataSet(dcube, meta=meta)
 
 
 def read_generic(
-    file: Union[str, fits.HDUList],
-    #ext: int = 1,
-    time_keys: Optional[Iterable[str]] = None,
-    data_keys: Optional[Iterable[str]] = None,
-    error_syntax: Optional[Union[str, Iterable[str]]] = "{key}_ERR",
-    boolean_keys: Optional[Iterable[str]] = None,
-    bitwise_keys: Optional[Iterable[str]] = None,
-    close_file: Optional[bool] = True,
-    cadence_mask: Optional[np.ndarray] = None,
-) -> lkdata.DataSet:
+    file: str | fits.HDUList,
+    # ext: int = 1,
+    time_keys: Iterable[str] | None = None,
+    data_keys: Iterable[str] | None = None,
+    error_syntax: str | Iterable[str] | None = "{key}_ERR",
+    boolean_keys: Iterable[str] | None = None,
+    bitwise_keys: Iterable[str] | None = None,
+    close_file: bool = True,
+    cadence_mask: np.ndarray | None = None,
+) -> list[dict[str, Any] | lkdata.DataSet]:
     """
     Reads in a generic fits file and returns a unique lkdata.DataSet for each fits extension
 
@@ -179,23 +178,23 @@ def read_generic(
         lkdata.DataSet containing containing Series, Cubes, and metadata
     """
     # This will loop through all headers
-    # You can specify time/boolean/bitwise keys from any extension. 
-    time_keys = make_keys_set(time_keys) or set(["TIME"])
+    # You can specify time/boolean/bitwise keys from any extension.
+    time_keys = make_keys_set(time_keys) or {"TIME"}
     boolean_keys = make_keys_set(boolean_keys)
     bitwise_keys = make_keys_set(bitwise_keys)
 
     hdul = get_hdul(file)
-    ds_extensions = [{'PRIMARY': hdul[0].header}]
-    # Skip the primary extension, which by fits convention has no data 
-    for ext in np.arange(1,len(hdul)):
+    ds_extensions: list[dict[str, Any] | lkdata.DataSet] = [{"PRIMARY": hdul[0].header}]
+    # Skip the primary extension, which by fits convention has no data
+    for ext in np.arange(1, len(hdul)):
         hdu = hdul[ext]
         # Get information from the primary header
-        #meta = {"HEADER": hdul[0].header}
-        #if ext > 0:
+        # meta = {"HEADER": hdul[0].header}
+        # if ext > 0:
         # Get information from the extension header
         name = hdu.header["EXTNAME"] or f"EXT{ext}"
         meta = {name: hdu.header}
-        
+
         if isinstance(hdu, (fits.TableHDU, fits.BinTableHDU)):
             hdu_ds = read_table_hdu(
                 time_keys,

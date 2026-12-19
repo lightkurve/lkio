@@ -13,15 +13,17 @@ import contextlib
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import lkdata
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from .generic import get_hdul, read_generic
-from .quality import MISSION_QUALITY_FLAGS, QualityFlags
-from .utils import (
+from ..generic import get_hdul, read_generic
+from ..mission import (
+    MISSION_QUALITY_FLAGS,
+    QualityFlags,
     build_aperture,
     detect_mission,
     get_time_scale,
@@ -133,7 +135,7 @@ def read_tpf(
     error_syntax: str | Iterable[str] | None = "{key}_ERR",
     boolean_keys: Iterable[str] | None = None,
     bitwise_keys: Iterable[str] | None = None,
-) -> lkdata.DataSet:
+) -> list[dict[str, Any] | lkdata.DataSet]:
     """Read a Kepler, K2, or TESS target pixel file into an `lkdata.DataSet`.
 
     Parameters
@@ -204,7 +206,6 @@ def read_tpf(
 
         ds = read_generic(
             file=hdul,
-            ext=1,
             time_keys=time_keys,
             data_keys=data_keys,
             error_syntax=error_syntax,
@@ -213,62 +214,63 @@ def read_tpf(
             close_file=False,
             cadence_mask=quality_mask,
         )
+        for dataset in ds:
+            if isinstance(dataset, lkdata.DataSet):
+                if flux_key not in dataset.data_products:
+                    msg = (
+                        f"flux_key='{flux_key}' was not found among the read data "
+                        f"products {list(dataset.data_products.keys())}."
+                    )
+                    raise ValueError(msg)
 
-        if flux_key not in ds.data_products:
-            msg = (
-                f"flux_key='{flux_key}' was not found among the read data "
-                f"products {list(ds.data_products.keys())}."
-            )
-            raise ValueError(msg)
+                shape = dataset.data_products[flux_key].array.shape
 
-        shape = ds.data_products[flux_key].array.shape
+                dataset.meta["units"] = _normalize_units(dataset.meta.get("units", {}))
+                dataset.meta["TIME_FORMAT"] = time_format
+                dataset.meta["TIME_SCALE"] = get_time_scale(hdul[1].header)
+                dataset.meta["TIME_KEY"] = "TIME"
+                dataset.meta["FLUX_ORIGIN"] = flux_key
+                dataset.meta["MISSION"] = mission_name
+                dataset.meta["QUALITY_BITMASK"] = quality_bitmask
 
-        ds.meta["units"] = _normalize_units(ds.meta.get("units", {}))
-        ds.meta["TIME_FORMAT"] = time_format
-        ds.meta["TIME_SCALE"] = get_time_scale(hdul[1].header)
-        ds.meta["TIME_KEY"] = "TIME"
-        ds.meta["FLUX_ORIGIN"] = flux_key
-        ds.meta["MISSION"] = mission_name
-        ds.meta["QUALITY_BITMASK"] = quality_bitmask
-
-        header0 = hdul[0].header
-        if mission_name in ("Kepler", "K2"):
-            targetid = header0.get("KEPLERID")
-        elif mission_name == "TESS":
-            targetid = header0.get("TICID")
-        else:
-            targetid = None
-        if targetid is None:
-            targetid = header0.get("OBJECT")
-        ds.meta["TARGETID"] = targetid
-        ds.meta["LABEL"] = header0.get("OBJECT") or (
-            str(targetid) if targetid is not None else None
-        )
-
-        ds.meta["aperture"] = build_aperture(hdul, shape)
-        ds.meta["wcs"] = _build_tpf_wcs(hdul)
-        ds.meta["column"] = int(hdul[1].header.get("1CRV5P", 0))
-        ds.meta["row"] = int(hdul[1].header.get("2CRV5P", 0))
-
-        if "QUALITY" in ds.bitwise_products:
-            with contextlib.suppress(TypeError, ValueError):
-                ds.bitwise_products["QUALITY"] = lkdata.BitwiseSeries(
-                    np.asarray(ds["QUALITY"].apply(int)),
-                    code_dict=qf_cls.STRINGS,
-                    index=ds.index,
+                header0 = hdul[0].header
+                if mission_name in ("Kepler", "K2"):
+                    targetid = header0.get("KEPLERID")
+                elif mission_name == "TESS":
+                    targetid = header0.get("TICID")
+                else:
+                    targetid = None
+                if targetid is None:
+                    targetid = header0.get("OBJECT")
+                dataset.meta["TARGETID"] = targetid
+                dataset.meta["LABEL"] = header0.get("OBJECT") or (
+                    str(targetid) if targetid is not None else None
                 )
 
-        if "COSMIC_RAY" not in ds.data_products:
-            cr = load_cosmicray_extension(hdul)
-            if cr is not None:
-                ds.meta["cosmic ray"] = True
-                ds.data_products["COSMIC_RAY"] = lkdata.DataCube(
-                    data=cr[ds.meta["timemask"]]
-                )
-            else:
-                ds.meta["cosmic ray"] = False
-        else:
-            ds.meta["cosmic ray"] = True
+                dataset.meta["aperture"] = build_aperture(hdul, shape)
+                dataset.meta["wcs"] = _build_tpf_wcs(hdul)
+                dataset.meta["column"] = int(hdul[1].header.get("1CRV5P", 0))
+                dataset.meta["row"] = int(hdul[1].header.get("2CRV5P", 0))
+
+                if "QUALITY" in dataset.bitwise_products:
+                    with contextlib.suppress(TypeError, ValueError):
+                        dataset.bitwise_products["QUALITY"] = lkdata.BitwiseSeries(
+                            np.asarray(dataset["QUALITY"].apply(int)),
+                            code_dict=qf_cls.STRINGS,
+                            index=ds.index,
+                        )
+
+                if "COSMIC_RAY" not in dataset.data_products:
+                    cr = load_cosmicray_extension(hdul)
+                    if cr is not None:
+                        dataset.meta["cosmic ray"] = True
+                        dataset.data_products["COSMIC_RAY"] = lkdata.DataCube(
+                            data=cr[dataset.meta["timemask"]]
+                        )
+                    else:
+                        dataset.meta["cosmic ray"] = False
+                else:
+                    dataset.meta["cosmic ray"] = True
 
         return ds
     finally:

@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import lkdata
 from astropy.io import fits
@@ -11,7 +12,7 @@ from ..generic import get_hdul, read_generic
 from ..mission import build_aperture, load_cosmicray_extension
 
 
-def check_origin(hdulist) -> bool:
+def check_origin(hdulist: fits.HDUList) -> bool:
     # ? Maybe return reader directly?
 
     # Is it an official data product?
@@ -19,7 +20,7 @@ def check_origin(hdulist) -> bool:
     creator = hdulist[0]["creator"].lower()
     origin = hdulist[0]["origin"].lower()
     # check if the file was a folded lightcurve, as saved by lightkurve.FoldedLightCurve().to_fits()
-    if 'folded' in creator:
+    if "folded" in creator:
         # ? Is this right?
         return True
     # use `telescop` keyword to determine mission
@@ -31,25 +32,20 @@ def check_origin(hdulist) -> bool:
     if telescop == "kepler":
         # Kepler TPFs will contain "TargetPixelExporterPipelineModule"
         if "targetpixel" in creator:
-            return False # use tpf-reader
+            return False  # use tpf-reader
         # Kepler LCFs will contain "FluxExporter2PipelineModule"
-        elif (
-            "fluxexporter" in creator
-            or "lightcurve" in creator
-        ):
+        if "fluxexporter" in creator or "lightcurve" in creator:
             # ? Is this right?
             return True
     elif telescop == "tess":
         # TESS TPFs will contain "TargetPixelExporterPipelineModule"
         if "targetpixel" in creator:
-            return False # use TPF reader
+            return False  # use TPF reader
         # TESS LCFs will contain "LightCurveExporterPipelineModule"
-        elif "lightcurve" in creator:
-            return True
-        # Early versions of TESScut did not set a good CREATOR keyword
-        elif "stsci" in origin:
+        if "lightcurve" in creator or "stsci" in origin:
             return True
     return False
+
 
 def read_spoc(
     file: str | Path | fits.HDUList,
@@ -59,7 +55,7 @@ def read_spoc(
     error_syntax: str | Iterable[str] | None = "{key}_ERR",
     boolean_keys: Iterable[str] | None = None,
     bitwise_keys: Iterable[str] | None = None,
-) -> lkdata.DataSet:
+) -> list[dict[str, Any] | lkdata.DataSet]:
     """Helper function to read in a TESS fits file processed by the SPOC pipeline
 
     Parameters
@@ -112,7 +108,6 @@ def read_spoc(
 
     ds = read_generic(
         file=hdu,
-        ext=1,
         time_keys=time_keys,
         data_keys=data_keys,
         error_syntax=error_syntax,
@@ -120,27 +115,30 @@ def read_spoc(
         bitwise_keys=bitwise_keys,
         close_file=False,
     )
+    for dataset in ds:
+        if isinstance(dataset, lkdata.DataSet):
+            dataset.meta["wcs"] = WCS(hdu[1].header)
+            if not flux_key:
+                flux_key = "PDCSAP_FLUX" if len(dataset.cubes) == 0 else "FLUX"
+            if flux_key != "FLUX":
+                dataset.data_products["FLUX"] = dataset.data_products[flux_key]
+                dataset.meta["units"]["FLUX"] = dataset.meta["units"][flux_key]
 
-    ds.meta["wcs"] = WCS(hdu[1].header)
-    if not flux_key:
-        flux_key = "PDCSAP_FLUX" if len(ds.cubes) == 0 else "FLUX"
-    if flux_key != "FLUX":
-        ds.data_products["FLUX"] = ds.data_products[flux_key]
-        ds.meta["units"]["FLUX"] = ds.meta["units"][flux_key]
+            dataset.meta["FLUX_ORIGIN"] = flux_key
 
-    ds.meta["FLUX_ORIGIN"] = flux_key
+            shape = dataset.data_products["FLUX"].array.shape
+            dataset.meta["aperture"] = build_aperture(hdu, shape)
 
-    shape = ds.data_products["FLUX"].array.shape
-    ds.meta["aperture"] = build_aperture(hdu, shape)
-
-    # 20-second TESS data products have a 'COSMIC RAY' extension to show the
-    # pipeline-removed cosmic rays. We add the array as a DataCube as necessary.
-    cr = load_cosmicray_extension(hdu)
-    if cr is not None:
-        ds.meta["cosmic ray"] = True
-        ds.data_products["COSMIC_RAY"] = lkdata.DataCube(data=cr[ds.meta["timemask"]])
-    else:
-        ds.meta["cosmic ray"] = False
+            # 20-second TESS data products have a 'COSMIC RAY' extension to show the
+            # pipeline-removed cosmic rays. We add the array as a DataCube as necessary.
+            cr = load_cosmicray_extension(hdu)
+            if cr is not None:
+                dataset.meta["cosmic ray"] = True
+                dataset.data_products["COSMIC_RAY"] = lkdata.DataCube(
+                    data=cr[dataset.meta["timemask"]]
+                )
+            else:
+                dataset.meta["cosmic ray"] = False
 
     hdu.close()
     return ds

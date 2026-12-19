@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 from zipfile import Path
 
 from astropy.io import fits
@@ -8,8 +9,8 @@ from .readers import check_hdul_source, get_reader
 
 
 def _read(
-    file: str | Path | fits.HDUList, reader: str | Callable | None = None
-) -> list[DataSet]:
+    file: str | Path | fits.HDUList, reader: str | Callable[..., Any] | None = None
+) -> list[dict[str, Any] | DataSet]:
     """Turn the file/hdu into a generic lkdata DataSet
     Args
     ------
@@ -32,12 +33,10 @@ def _read(
         hdul = fits.open(str)
     elif isinstance(file, fits.HDUList):
         hdul = file
-    filetype = check_hdul_source(hdul, reader=reader)
+    filetype = check_hdul_source(hdul, reader=reader)  # type: ignore[arg-type]
     reader = get_reader(filetype)
-    data = reader(hdul)
-    return data
+    return reader(hdul)
 
 
-def read(files: list[str|fits.HDUList]) -> list[list[DataSet]]:
-    datasets = [_read(file) for file in files]
-    return datasets
+def read(files: list[str | fits.HDUList]) -> list[list[dict[str, Any] | DataSet]]:
+    return [_read(file) for file in files]
